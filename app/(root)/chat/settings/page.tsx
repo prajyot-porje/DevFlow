@@ -1,7 +1,6 @@
 "use client"
 
-import { useState, useEffect, Suspense } from "react"
-import { UserProfile } from "@clerk/nextjs"
+import { useState, useEffect, Suspense, useRef } from "react"
 import { Badge } from "@/components/ui/badge"
 import { Label } from "@/components/ui/label"
 import {
@@ -16,12 +15,16 @@ import {
   Sparkles,
   Zap,
   MessageSquare,
+  Camera,
+  KeyRound,
+  Loader2,
 } from "lucide-react"
 import { useTheme } from "next-themes"
 import { useQuery } from "convex/react"
 import { api } from "@/convex/_generated/api"
 import { useUser } from "@clerk/nextjs"
 import { SettingsPageSkeleton } from "@/components/custom/Loaders"
+import { toast } from "sonner"
 
 // ── Model options ────────────────────────────────────────────────────────────
 const MODEL_OPTIONS = [
@@ -119,6 +122,26 @@ const Settings = () => {
   const { user, isLoaded } = useUser()
   const usage = useQuery(api.users.getUserConversationUsage, user ? { uid: user.id } : "skip")
 
+  // Form states for custom profile settings
+  const [firstName, setFirstName] = useState("")
+  const [lastName, setLastName] = useState("")
+  const [currentPassword, setCurrentPassword] = useState("")
+  const [newPassword, setNewPassword] = useState("")
+  const [confirmPassword, setConfirmPassword] = useState("")
+
+  const [isSavingProfile, setIsSavingProfile] = useState(false)
+  const [isUpdatingPassword, setIsUpdatingPassword] = useState(false)
+  const [isUploadingImage, setIsUploadingImage] = useState(false)
+
+  const fileInputRef = useRef<HTMLInputElement>(null)
+
+  useEffect(() => {
+    if (user) {
+      setFirstName(user.firstName || "")
+      setLastName(user.lastName || "")
+    }
+  }, [user])
+
   useEffect(() => {
     const storedModel = localStorage.getItem("ai-model")
     if (storedModel && MODEL_OPTIONS.some((opt) => opt.value === storedModel)) {
@@ -177,50 +200,277 @@ const Settings = () => {
         {/* ═══ Account Tab ═══ */}
         {activeTab === "account" && (
           <div className="space-y-6 animate-in fade-in duration-300">
-            <div className="rounded-2xl border border-[var(--color-border-subtle)] bg-[var(--color-bg-surface)] overflow-hidden">
-              <div className="px-6 py-5 border-b border-[var(--color-border-subtle)]">
-                <div className="flex items-center gap-3">
-                  <div className="w-9 h-9 rounded-xl bg-[var(--color-accent)]/10 border border-[var(--color-accent)]/20 flex items-center justify-center">
-                    <User className="w-4 h-4 text-[var(--color-accent)]" />
+            {!isLoaded || !user ? (
+              <div className="rounded-2xl border border-[var(--color-border-subtle)] bg-[var(--color-bg-surface)] p-6">
+                <div className="w-full max-w-[700px] flex flex-col gap-6 animate-pulse p-4">
+                  <div className="flex items-center gap-4">
+                    <div className="w-16 h-16 rounded-full bg-[var(--color-bg-elevated)]" />
+                    <div className="space-y-2 flex-1">
+                      <div className="h-4 bg-[var(--color-bg-elevated)] rounded-md w-1/3" />
+                      <div className="h-3 bg-[var(--color-bg-elevated)] rounded-md w-1/2" />
+                    </div>
                   </div>
-                  <div>
-                    <h2 className="font-heading font-semibold text-[var(--color-text-primary)]">Account Management</h2>
-                    <p className="font-body text-[13px] text-[var(--color-text-secondary)]">Manage your account, security, and billing</p>
+                  <div className="space-y-4">
+                    <div className="h-10 bg-[var(--color-bg-elevated)] rounded-md w-full" />
+                    <div className="h-10 bg-[var(--color-bg-elevated)] rounded-md w-full" />
                   </div>
                 </div>
               </div>
-              {!isLoaded ? (
-                <div className="p-6 flex justify-center w-full">
-                  <div className="w-full max-w-[700px] flex flex-col gap-6 animate-pulse p-4">
-                    <div className="flex items-center gap-4">
-                      <div className="w-16 h-16 rounded-full bg-[var(--color-bg-elevated)]" />
-                      <div className="space-y-2 flex-1">
-                        <div className="h-4 bg-[var(--color-bg-elevated)] rounded-md w-1/3" />
-                        <div className="h-3 bg-[var(--color-bg-elevated)] rounded-md w-1/2" />
+            ) : (
+              <div className="space-y-6">
+                {/* Profile Details Block */}
+                <div className="rounded-2xl border border-[var(--color-border-subtle)] bg-[var(--color-bg-surface)] overflow-hidden">
+                  <div className="px-6 py-5 border-b border-[var(--color-border-subtle)]">
+                    <div className="flex items-center gap-3">
+                      <div className="w-9 h-9 rounded-xl bg-[var(--color-accent)]/10 border border-[var(--color-accent)]/20 flex items-center justify-center">
+                        <User className="w-4 h-4 text-[var(--color-accent)]" />
+                      </div>
+                      <div>
+                        <h2 className="font-heading font-semibold text-[var(--color-text-primary)]">Profile Details</h2>
+                        <p className="font-body text-[13px] text-[var(--color-text-secondary)]">Manage your display name and public image</p>
                       </div>
                     </div>
-                    <div className="space-y-4">
-                      <div className="h-10 bg-[var(--color-bg-elevated)] rounded-md w-full" />
-                      <div className="h-10 bg-[var(--color-bg-elevated)] rounded-md w-full" />
-                      <div className="h-44 bg-[var(--color-bg-elevated)] rounded-md w-full" />
+                  </div>
+
+                  <div className="p-6 space-y-6">
+                    {/* Avatar Upload */}
+                    <div className="flex flex-col sm:flex-row items-start sm:items-center gap-6">
+                      <div className="relative group w-20 h-20 rounded-full border border-[var(--color-border-default)] bg-[var(--color-bg-elevated)] overflow-hidden shrink-0 flex items-center justify-center">
+                        {isUploadingImage ? (
+                          <div className="absolute inset-0 bg-black/50 flex items-center justify-center z-10">
+                            <Loader2 className="w-5 h-5 text-white animate-spin" />
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => fileInputRef.current?.click()}
+                            className="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 flex flex-col items-center justify-center text-white text-[10px] font-medium font-body transition-opacity duration-150 cursor-pointer z-10"
+                          >
+                            <Camera className="w-4 h-4 mb-1" />
+                            Change
+                          </button>
+                        )}
+                        {user.imageUrl ? (
+                          <img src={user.imageUrl} alt="Profile avatar" className="w-full h-full object-cover" />
+                        ) : (
+                          <span className="font-heading text-xl font-bold text-[var(--color-text-secondary)]">
+                            {user.firstName?.[0] || user.primaryEmailAddress?.emailAddress?.[0]?.toUpperCase()}
+                          </span>
+                        )}
+                        <input
+                          ref={fileInputRef}
+                          type="file"
+                          accept="image/*"
+                          onChange={async (e) => {
+                            const file = e.target.files?.[0]
+                            if (!file) return
+                            setIsUploadingImage(true)
+                            try {
+                              await user.setProfileImage({ file })
+                              toast.success("Profile image updated successfully")
+                            } catch (err: unknown) {
+                              const clerkError = err as { errors?: { longMessage?: string }[] };
+                              toast.error(clerkError.errors?.[0]?.longMessage || (err as Error).message || "Failed to update profile image")
+                            } finally {
+                              setIsUploadingImage(false);
+                            }
+                          }}
+                          className="hidden"
+                        />
+                      </div>
+                      <div className="space-y-1">
+                        <h3 className="font-heading text-sm font-semibold text-[var(--color-text-primary)]">Profile Picture</h3>
+                        <p className="font-body text-xs text-[var(--color-text-secondary)] max-w-sm leading-relaxed">
+                          Recommended: Square image, PNG or JPEG. Click image to upload.
+                        </p>
+                      </div>
                     </div>
+
+                    {/* Profile Fields Form */}
+                    <form
+                      onSubmit={async (e) => {
+                        e.preventDefault()
+                        setIsSavingProfile(true)
+                        try {
+                          await user.update({
+                            firstName,
+                            lastName,
+                          })
+                          toast.success("Profile details saved")
+                        } catch (err: unknown) {
+                          const clerkError = err as { errors?: { longMessage?: string }[] };
+                          toast.error(clerkError.errors?.[0]?.longMessage || (err as Error).message || "Failed to save details")
+                        } finally {
+                          setIsSavingProfile(false);
+                        }
+                      }}
+                      className="space-y-4 max-w-xl"
+                    >
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div className="space-y-1.5">
+                          <Label className="font-heading text-xs font-semibold text-[var(--color-text-secondary)]">
+                            First name
+                          </Label>
+                          <input
+                            type="text"
+                            required
+                            value={firstName}
+                            onChange={(e) => setFirstName(e.target.value)}
+                            className="w-full bg-[var(--color-bg-elevated)] border border-[var(--color-border-default)] focus:border-[var(--color-text-primary)] rounded-lg font-body text-sm px-3.5 py-2 outline-none text-[var(--color-text-primary)] transition-all duration-200"
+                          />
+                        </div>
+                        <div className="space-y-1.5">
+                          <Label className="font-heading text-xs font-semibold text-[var(--color-text-secondary)]">
+                            Last name
+                          </Label>
+                          <input
+                            type="text"
+                            required
+                            value={lastName}
+                            onChange={(e) => setLastName(e.target.value)}
+                            className="w-full bg-[var(--color-bg-elevated)] border border-[var(--color-border-default)] focus:border-[var(--color-text-primary)] rounded-lg font-body text-sm px-3.5 py-2 outline-none text-[var(--color-text-primary)] transition-all duration-200"
+                          />
+                        </div>
+                      </div>
+
+                      <div className="space-y-1.5">
+                        <Label className="font-heading text-xs font-semibold text-[var(--color-text-secondary)]">
+                          Email address
+                        </Label>
+                        <input
+                          type="email"
+                          disabled
+                          value={user.primaryEmailAddress?.emailAddress || ""}
+                          className="w-full bg-[var(--color-bg-elevated)]/50 border border-[var(--color-border-subtle)] rounded-lg font-body text-sm px-3.5 py-2 outline-none text-[var(--color-text-secondary)] cursor-not-allowed"
+                        />
+                        <p className="font-body text-[10px] text-[var(--color-text-tertiary)] italic">
+                          Primary email address cannot be changed from settings.
+                        </p>
+                      </div>
+
+                      <button
+                        type="submit"
+                        disabled={isSavingProfile}
+                        className="flex items-center justify-center py-2 px-4 rounded-lg bg-[var(--color-accent)] text-[var(--color-accent-foreground)] font-heading text-xs font-semibold hover:opacity-90 active:scale-[0.98] transition-all duration-150 cursor-pointer disabled:opacity-50"
+                      >
+                        {isSavingProfile ? (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin mr-1.5" />
+                        ) : null}
+                        Save Profile
+                      </button>
+                    </form>
                   </div>
                 </div>
-              ) : (
-                <div className="p-0 flex justify-center min-h-[600px] w-full relative">
-                  <UserProfile
-                    routing="hash"
-                    appearance={{
-                      elements: {
-                        card: "shadow-none border-none bg-transparent w-full",
-                        cardBox: "shadow-none border-none w-full max-w-none",
-                        rootBox: "w-full max-w-none"
-                      }
-                    }}
-                  />
+
+                {/* Password / Security Block */}
+                <div className="rounded-2xl border border-[var(--color-border-subtle)] bg-[var(--color-bg-surface)] overflow-hidden">
+                  <div className="px-6 py-5 border-b border-[var(--color-border-subtle)]">
+                    <div className="flex items-center gap-3">
+                      <div className="w-9 h-9 rounded-xl bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center">
+                        <KeyRound className="w-4 h-4 text-emerald-500" />
+                      </div>
+                      <div>
+                        <h2 className="font-heading font-semibold text-[var(--color-text-primary)]">Password & Security</h2>
+                        <p className="font-body text-[13px] text-[var(--color-text-secondary)]">Change password or view security provider</p>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="p-6">
+                    {user.passwordEnabled ? (
+                      <form
+                        onSubmit={async (e) => {
+                          e.preventDefault()
+                          if (newPassword !== confirmPassword) {
+                            toast.error("Passwords do not match")
+                            return
+                          }
+                          setIsUpdatingPassword(true)
+                          try {
+                            await user.updatePassword({
+                              currentPassword,
+                              newPassword,
+                            })
+                            toast.success("Password changed successfully")
+                            setCurrentPassword("")
+                            setNewPassword("")
+                            setConfirmPassword("")
+                          } catch (err: unknown) {
+                            const clerkError = err as { errors?: { longMessage?: string }[] };
+                            toast.error(clerkError.errors?.[0]?.longMessage || (err as Error).message || "Failed to update password")
+                          } finally {
+                            setIsUpdatingPassword(false);
+                          }
+                        }}
+                        className="space-y-4 max-w-xl"
+                      >
+                        <div className="space-y-1.5">
+                          <Label className="font-heading text-xs font-semibold text-[var(--color-text-secondary)]">
+                            Current password
+                          </Label>
+                          <input
+                            type="password"
+                            required
+                            value={currentPassword}
+                            onChange={(e) => setCurrentPassword(e.target.value)}
+                            className="w-full bg-[var(--color-bg-elevated)] border border-[var(--color-border-default)] focus:border-[var(--color-text-primary)] rounded-lg font-body text-sm px-3.5 py-2 outline-none text-[var(--color-text-primary)] transition-all duration-200"
+                          />
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                          <div className="space-y-1.5">
+                            <Label className="font-heading text-xs font-semibold text-[var(--color-text-secondary)]">
+                              New password
+                            </Label>
+                            <input
+                              type="password"
+                              required
+                              value={newPassword}
+                              onChange={(e) => setNewPassword(e.target.value)}
+                              className="w-full bg-[var(--color-bg-elevated)] border border-[var(--color-border-default)] focus:border-[var(--color-text-primary)] rounded-lg font-body text-sm px-3.5 py-2 outline-none text-[var(--color-text-primary)] transition-all duration-200"
+                            />
+                          </div>
+                          <div className="space-y-1.5">
+                            <Label className="font-heading text-xs font-semibold text-[var(--color-text-secondary)]">
+                              Confirm new password
+                            </Label>
+                            <input
+                              type="password"
+                              required
+                              value={confirmPassword}
+                              onChange={(e) => setConfirmPassword(e.target.value)}
+                              className="w-full bg-[var(--color-bg-elevated)] border border-[var(--color-border-default)] focus:border-[var(--color-text-primary)] rounded-lg font-body text-sm px-3.5 py-2 outline-none text-[var(--color-text-primary)] transition-all duration-200"
+                            />
+                          </div>
+                        </div>
+
+                        <button
+                          type="submit"
+                          disabled={isUpdatingPassword}
+                          className="flex items-center justify-center py-2 px-4 rounded-lg bg-[var(--color-accent)] text-[var(--color-accent-foreground)] font-heading text-xs font-semibold hover:opacity-90 active:scale-[0.98] transition-all duration-150 cursor-pointer disabled:opacity-50"
+                        >
+                          {isUpdatingPassword ? (
+                            <Loader2 className="w-3.5 h-3.5 animate-spin mr-1.5" />
+                          ) : null}
+                          Change Password
+                        </button>
+                      </form>
+                    ) : (
+                      <div className="rounded-xl border border-[var(--color-border-subtle)] bg-[var(--color-bg-elevated)]/30 p-5 max-w-xl">
+                        <h3 className="font-heading text-sm font-semibold text-[var(--color-text-primary)] mb-2 flex items-center gap-2">
+                          <span className="w-2 h-2 rounded-full bg-blue-500 animate-pulse" />
+                          OAuth Authentication Active
+                        </h3>
+                        <p className="font-body text-xs text-[var(--color-text-secondary)] leading-relaxed">
+                          Your account is secured via Single Sign-On (SSO) with your Google or GitHub account. 
+                          Password administration is managed securely by your auth provider.
+                        </p>
+                      </div>
+                    )}
+                  </div>
                 </div>
-              )}
-            </div>
+              </div>
+            )}
           </div>
         )}
 

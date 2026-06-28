@@ -93,4 +93,4 @@ export const deleteWorkspace = mutation({
     await ctx.db.delete(args.id);
     return { success: true };
   },
-});
+});

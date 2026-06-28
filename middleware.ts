@@ -4,6 +4,12 @@ import { NextResponse } from 'next/server';
 export default clerkMiddleware(async (auth, req) => {
   const { userId } = await auth();
   const { pathname } = req.nextUrl;
+
+  // If the user is authenticated and trying to access landing page, sign-in, or sign-up, redirect to /chat
+  if (userId && (pathname === '/' || pathname === '/sign-in' || pathname === '/sign-up')) {
+    return NextResponse.redirect(new URL('/chat', req.nextUrl.origin));
+  }
+
   if (pathname === '/sign-in' || pathname === '/sign-up' || pathname ==='/') {
     return NextResponse.next();
   }

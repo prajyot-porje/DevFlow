@@ -344,3 +344,25 @@ html[data-theme="dark"] body,
   scrollbar-color: var(--color-border-strong) transparent;
 }
 
+/* Fix chat bubble code block and text overflows */
+.markdown-body pre,
+.markdown-body code,
+.markdown-body p,
+.markdown-body {
+  overflow-wrap: break-word !important;
+  word-wrap: break-word !important;
+  word-break: break-word !important;
+}
+
+.markdown-body pre,
+pre {
+  white-space: pre-wrap !important;
+  overflow-x: auto !important;
+  max-width: 100% !important;
+}
+
+.markdown-body code,
+code {
+  white-space: pre-wrap !important;
+}
+

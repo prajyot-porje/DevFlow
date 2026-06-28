@@ -2,6 +2,7 @@ import { auth } from "@clerk/nextjs/server";
 import { callGeminiPlanner } from "@/lib/gemini-client";
 import { callOpenRouter } from "@/lib/openrouter-client";
 import { safeParseJSON } from "@/lib/json-utils";
+import { fetchSectionImages } from "@/lib/pexels-client";
 
 export const runtime = "nodejs";
 export const maxDuration = 120;
@@ -12,9 +13,11 @@ interface PlannerPlan {
   dependencies: Record<string, string>;
   designSystem?: {
     style: string;
-    colors: { primary: string; accent: string; background: string };
+    visualMotif?: string;
+    colors: { primary: string; accent: string; background: string; surface?: string; textMuted?: string };
     fontFamily: string;
   };
+  imageKeywords?: string[];
   sections?: string[];
   files: string[];
   buildOrder: string[];
@@ -22,18 +25,25 @@ interface PlannerPlan {
 }
 
 const PLAN_SYSTEM_PROMPT = `You are a technical planner for a React + Vite frontend code generator.
-Analyze the user prompt and return ONLY a valid JSON object with no
-markdown, no explanation, no code fences, no extra text.
+Analyze the user prompt and return ONLY a valid JSON object with no markdown, no explanation, no code fences, no extra text.
 Schema:
 {
   "projectTitle": "string",
   "description": "string",
   "dependencies": { "package-name": "version" },
   "designSystem": {
-    "style": "e.g. Modern SaaS, Minimal, Glassmorphism, Dark Premium",
-    "colors": { "primary": "#hex", "accent": "#hex", "background": "#hex" },
+    "style": "e.g. Dark Premium, Glassmorphism, Gradient Mesh, Minimal Light, Vibrant SaaS",
+    "visualMotif": "e.g. glassmorphism-cards, gradient-hero, dark-glow, clean-minimal, bold-colorful",
+    "colors": {
+      "primary": "#hex",
+      "accent": "#hex",
+      "background": "#hex",
+      "surface": "#hex",
+      "textMuted": "#hex"
+    },
     "fontFamily": "e.g. Inter, sans-serif"
   },
+  "imageKeywords": ["keyword1", "keyword2", "keyword3"],
   "sections": ["Navbar", "Hero", "Features", "...more as needed"],
   "files": ["src/App.jsx", "src/components/Navbar.jsx", "src/components/Hero.jsx"],
   "buildOrder": ["index.html", "package.json", "src/index.css", "src/components/Navbar.jsx", "src/App.jsx", "src/main.jsx"],
@@ -41,15 +51,19 @@ Schema:
 }
 Rules:
 - Always include src/main.jsx, index.html, package.json, src/index.css in files.
-- For any UI with multiple sections (landing pages, dashboards, multi-section apps),
-  create separate component files under src/components/ for each section.
+- For any UI with multiple sections (landing pages, dashboards, multi-section apps), create separate component files under src/components/ for each section.
 - App.jsx should ONLY import and compose components — never contain inline section code.
 - Each component file should focus on one section (e.g. Hero.jsx, Features.jsx, Footer.jsx).
-- buildOrder: index.html first, package.json second, CSS third, component files next,
-  App.jsx after all components, src/main.jsx always last.
+- buildOrder: index.html first, package.json second, CSS third, component files next, App.jsx after all components, src/main.jsx always last.
 - The "sections" array lists UI sections in display order.
 - The "designSystem" must define a cohesive visual theme matching the project type.
-- Only include npm dependencies actually needed beyond React and Vite.
+- designSystem.colors.background must be a rich dark color (#080808, #050510, #0d1117, #0a0a1a) for dark themes or near-white (#ffffff, #fafafa) for light themes. NEVER use mid-gray.
+- designSystem.colors.primary must be vibrant and saturated. AVOID generic #3b82f6 blue or #10b981 green unless specifically requested.
+- designSystem.colors.accent must visually complement primary with strong contrast (e.g. violet + cyan, purple + amber, blue + orange).
+- designSystem.colors.surface: 5-10% lighter or different from background — used for card backgrounds.
+- designSystem.colors.textMuted: a readable muted version of the foreground text color.
+- imageKeywords: exactly 3-4 specific, concrete Pexels-optimized search terms relevant to the project content. Use specific nouns, not abstract concepts or industry labels. Good examples: ["pharmacist dispensing medicine", "modern pharmacy interior", "prescription medication"]. Bad: ["pharmacy", "SaaS", "business", "industry"].
+- Only include npm dependencies actually needed beyond React and Vite. lucide-react is always available — never add it.
 - Use React 18, Vite 5, Tailwind CSS 3.
 - Do not include devDependencies in the dependencies field.
 - In "recommendations", provide exactly 2 short prompt suggestions (max 60 chars) for next enhancements.`;
@@ -109,6 +123,7 @@ export async function POST(req: Request) {
       
       const PLANNER_FALLBACKS = [
         "openai/gpt-oss-20b:free",
+        "poolside/laguna-m.1:free",
         "meta-llama/llama-3.3-70b-instruct:free",
         "qwen/qwen3-coder:free",
         "nvidia/nemotron-3-super-120b-a12b:free",
@@ -163,6 +178,18 @@ export async function POST(req: Request) {
       );
     }
 
+    // Fetch Pexels images for image-needing sections
+    let sectionImages: Record<string, { primary: string; secondary: string }> = {};
+    try {
+      const keywords: string[] = Array.isArray(plan.imageKeywords) && plan.imageKeywords.length > 0
+        ? plan.imageKeywords
+        : [plan.projectTitle || 'website'];
+      sectionImages = await fetchSectionImages(keywords, plan.sections || []);
+    } catch (pexelsErr) {
+      console.warn('[PLANNER_ROUTE] Pexels fetch failed, continuing without images:', pexelsErr);
+      sectionImages = {};
+    }
+
     // Ensure boilerplate config files are in the plan
     const BOILERPLATE_CONFIGS = ["vite.config.js", "tailwind.config.js", "postcss.config.js"];
     for (const configFile of BOILERPLATE_CONFIGS) {
@@ -175,7 +202,7 @@ export async function POST(req: Request) {
       }
     }
 
-    return Response.json(plan);
+    return Response.json({ ...plan, sectionImages });
   } catch (err: unknown) {
     console.error("[PLANNER_ROUTE] Route error:", getErrorMessage(err));
     return new Response(

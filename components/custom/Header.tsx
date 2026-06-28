@@ -1,5 +1,6 @@
 "use client"
-import { SignedIn, UserButton } from "@clerk/nextjs"
+import { SignedIn } from "@clerk/nextjs"
+import CustomUserButton from "./CustomUserButton"
 import { useEffect, useState } from "react"
 import { Bell, Moon, Search, Sun, Zap, Menu, Clock } from "lucide-react"
 import { useTheme } from "next-themes"
@@ -179,11 +180,9 @@ const Header = ({ showHistoryButton = false, onToggleHistory }: { showHistoryBut
           </DropdownMenu>
 
           {/* User Button / Avatar */}
-          <div className="w-8 h-8 rounded-full border-2 border-[var(--color-border-default)] hover:border-[var(--color-accent)] transition-colors duration-100 overflow-hidden shrink-0 flex items-center justify-center">
-            <SignedIn>
-              <UserButton appearance={{ elements: { avatarBox: "w-8 h-8" } }} />
-            </SignedIn>
-          </div>
+          <SignedIn>
+            <CustomUserButton />
+          </SignedIn>
         </div>
       </header>
 

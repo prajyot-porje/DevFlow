@@ -111,6 +111,39 @@ export const useWebContainer = () => {
         optimizeTailwindConfig("/tailwind.config.ts");
         optimizeTailwindConfig("/tailwind.config.mjs");
 
+        // Inject runtime error hook into index.html
+        const indexHtml = getFile("/index.html") || getFile("index.html");
+        if (indexHtml) {
+          let code = indexHtml.code;
+          const errorScript = `
+<script>
+  window.addEventListener('error', (e) => {
+    window.parent.postMessage({
+      type: 'iframe-runtime-error',
+      message: e.message,
+      filename: e.filename,
+      lineno: e.lineno,
+      colno: e.colno,
+      error: e.error?.stack
+    }, '*');
+  });
+  window.addEventListener('unhandledrejection', (e) => {
+    window.parent.postMessage({
+      type: 'iframe-runtime-error',
+      message: e.reason?.message || String(e.reason),
+      error: e.reason?.stack
+    }, '*');
+  });
+</script>
+`;
+          if (code.includes("<head>")) {
+            code = code.replace("<head>", `<head>${errorScript}`);
+          } else {
+            code = errorScript + code;
+          }
+          setFile("/index.html", code);
+        }
+
         const converted = convertToWebContainerFileSystem(optimizedFiles);
         await webContainer.mount(converted);
       } catch (err) {

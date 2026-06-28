@@ -17,6 +17,7 @@ import {
   Zap,
   CheckCircle2,
   AlertCircle,
+  Terminal,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { AlertDialog, AlertDialogAction, AlertDialogContent, AlertDialogDescription, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
@@ -27,12 +28,19 @@ interface WebContainerPreviewProps {
   webContainer: WebContainer | null;
   files: filestructure;
   responseReceived: boolean;
+  onFixError?: (errorMessage: string) => void;
+  generatingCode?: boolean;
 }
+
+const stripAnsi = (str: string) => 
+  str.replace(/[\u001b\u009b][[()#;?]*(?:[0-9]{1,4}(?:;[0-9]{0,4})*)?[0-9A-ORZcf-nqry=><]/g, "");
 
 export function WebContainerPreview({
   webContainer,
   files,
   responseReceived,
+  onFixError,
+  generatingCode,
 }: WebContainerPreviewProps) {
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [iError, setIError] = useState(false);
@@ -48,6 +56,48 @@ export function WebContainerPreview({
   const [serverProcess, setServerProcess] = useState<WebContainerProcess | null>(null);
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const serverStartedRef = useRef(false);
+  const [devServerError, setDevServerError] = useState<string | null>(null);
+  const [logs, setLogs] = useState<string>("");
+  const [showConsole, setShowConsole] = useState(false);
+  const logsRef = useRef("");
+
+  // Clear devServerError when new code is being generated
+  useEffect(() => {
+    if (generatingCode) {
+      setDevServerError(null);
+      setLoadingState("loading");
+    }
+  }, [generatingCode]);
+
+  // Listen for runtime errors from the iframe
+  useEffect(() => {
+    const handleMessage = (event: MessageEvent) => {
+      if (event.data && event.data.type === "iframe-runtime-error") {
+        const { message, filename, lineno, colno, error } = event.data;
+        console.warn("Captured iframe runtime error:", message, error);
+        
+        let errorString = `Runtime Error: ${message}`;
+        if (filename) {
+          const fileBase = filename.split("/").pop();
+          errorString += `\n  at ${fileBase || filename}:${lineno}:${colno}`;
+        }
+        if (error) {
+          const cleanStack = error
+            .split("\n")
+            .filter((line: string) => !line.includes("node_modules"))
+            .slice(0, 8)
+            .join("\n");
+          errorString += `\n\nStack Trace:\n${cleanStack}`;
+        }
+        
+        setDevServerError(errorString);
+        setLoadingState("error");
+      }
+    };
+
+    window.addEventListener("message", handleMessage);
+    return () => window.removeEventListener("message", handleMessage);
+  }, []);
 
   useEffect(() => {
     if (responseReceived && !serverStartedRef.current && webContainer) {
@@ -59,7 +109,7 @@ export function WebContainerPreview({
 
   // Ping the server to check if it's responsive and load the iframe early
   useEffect(() => {
-    if (!Url || loadingState !== "loading") return;
+    if (!Url || loadingState !== "loading" || devServerError) return;
 
     let active = true;
     let timerId: ReturnType<typeof setTimeout> | null = null;
@@ -91,10 +141,16 @@ export function WebContainerPreview({
       if (timerId) clearTimeout(timerId);
       clearTimeout(fallbackId);
     };
-  }, [Url, loadingState]);
+  }, [Url, loadingState, devServerError]);
 
   async function startServer() {
     if (!webContainer) return;
+    
+    // Clear logs and error states on start
+    setLogs("");
+    logsRef.current = "";
+    setDevServerError(null);
+
     setIsRunning(true);
     setInstallationPhase("installing");
     const installProcess = await webContainer.spawn("pnpm", ["install"]);
@@ -102,6 +158,9 @@ export function WebContainerPreview({
       new WritableStream({
         write(data) {
           console.log(data);
+          const cleanData = stripAnsi(data);
+          logsRef.current = (logsRef.current + cleanData).slice(-20000);
+          setLogs(logsRef.current);
         },
       })
     );
@@ -118,10 +177,68 @@ export function WebContainerPreview({
     const server = await webContainer.spawn("npm", ["run", "dev"]);
     setServerProcess(server);
 
+    const extractErrorMessage = (fullLog: string): string => {
+      const clean = stripAnsi(fullLog);
+      const errorHeaders = [
+        "Internal server error:",
+        "Failed to compile",
+        "Failed to resolve import",
+        "Could not resolve",
+        "SyntaxError:",
+        "ReferenceError:",
+        "TypeError:",
+      ];
+      
+      let lastIdx = -1;
+      for (const header of errorHeaders) {
+        const idx = clean.lastIndexOf(header);
+        if (idx > lastIdx) {
+          lastIdx = idx;
+        }
+      }
+      
+      if (lastIdx !== -1) {
+        return clean.slice(lastIdx).trim();
+      }
+      
+      const lines = clean.split("\n");
+      return lines.slice(-15).join("\n").trim();
+    };
+
     server.output.pipeTo(
       new WritableStream({
         write(data) {
           console.log("[Vite Dev Server Output]", data);
+          const cleanData = stripAnsi(data);
+          logsRef.current = (logsRef.current + cleanData).slice(-20000);
+          setLogs(logsRef.current);
+
+          const lowerData = cleanData.toLowerCase();
+          const hasErrorMarker = 
+            lowerData.includes("error:") || 
+            lowerData.includes("failed to compile") ||
+            lowerData.includes("internal server error") ||
+            lowerData.includes("failed to resolve import") ||
+            lowerData.includes("could not resolve") ||
+            lowerData.includes("syntaxerror") ||
+            lowerData.includes("referenceerror") ||
+            lowerData.includes("typeerror");
+
+          const hasSuccessMarker =
+            lowerData.includes("hmr update") ||
+            lowerData.includes("hot updated") ||
+            lowerData.includes("compiled successfully") ||
+            lowerData.includes("ready in") ||
+            lowerData.includes("server running at");
+
+          if (hasErrorMarker) {
+            const errMsg = extractErrorMessage(logsRef.current);
+            setDevServerError(errMsg);
+            setLoadingState("error");
+          } else if (hasSuccessMarker) {
+            setDevServerError(null);
+            setLoadingState("loaded");
+          }
         },
       })
     );
@@ -297,6 +414,20 @@ export function WebContainerPreview({
             </>
           )}
 
+          {/* Toggle Console Logs */}
+          <button
+            onClick={() => setShowConsole(!showConsole)}
+            className={`h-7 px-2.5 rounded-lg flex items-center gap-1 text-[12px] font-medium transition-all duration-150 ml-1 ${
+              showConsole 
+                ? "bg-[var(--color-bg-hover)] text-[var(--color-text-primary)] border border-[var(--color-border-strong)]" 
+                : "text-[var(--color-text-tertiary)] hover:text-[var(--color-text-primary)] hover:bg-[var(--color-bg-hover)] border border-transparent"
+            }`}
+            title="Toggle Console Logs"
+          >
+            <Terminal className="h-3.5 w-3.5" />
+            Console
+          </button>
+
           <button
             onClick={() => setIsFullscreen(!isFullscreen)}
             className="h-7 w-7 rounded-md flex items-center justify-center text-[var(--color-text-tertiary)] hover:text-[var(--color-text-primary)] hover:bg-[var(--color-bg-hover)] transition-all duration-150 ml-1"
@@ -313,7 +444,61 @@ export function WebContainerPreview({
 
       {/* ── Content Area ── */}
       <div className="flex-1 flex">
-        <div className="flex-1 flex items-center justify-center bg-[var(--color-bg-page)]">
+        <div className="flex-1 flex items-center justify-center bg-[var(--color-bg-page)] relative">
+          
+          {/* Global Dev Server Error Overlay */}
+          {devServerError && (
+            <div className="absolute inset-0 flex flex-col bg-[var(--color-bg-page)] z-20 overflow-auto animate-in fade-in duration-200">
+              <div className="flex-1 flex flex-col p-6 max-w-3xl mx-auto w-full justify-center space-y-6">
+                <div className="flex items-start gap-4">
+                  <div className="w-12 h-12 rounded-xl bg-[var(--color-danger)]/10 border border-[var(--color-danger)]/20 flex items-center justify-center shrink-0">
+                    <AlertCircle className="h-6 w-6 text-[var(--color-danger)] animate-bounce" />
+                  </div>
+                  <div className="space-y-1.5 flex-1">
+                    <h3 className="font-heading font-semibold text-lg text-[var(--color-text-primary)]">
+                      Build or Runtime Error
+                    </h3>
+                    <p className="font-body text-[13px] text-[var(--color-text-secondary)] leading-relaxed">
+                      Your application encountered an error. You can fix it manually or ask the AI to resolve it.
+                    </p>
+                  </div>
+                </div>
+
+                {/* Code Error Block */}
+                <div className="border border-[var(--color-border-default)] bg-[var(--color-bg-inset)] rounded-xl overflow-hidden shadow-sm">
+                  <div className="h-9 bg-[var(--color-bg-elevated)] border-b border-[var(--color-border-subtle)] px-4 flex items-center justify-between text-[11px] font-mono text-[var(--color-text-tertiary)]">
+                    <span>Terminal / Console Stack Trace</span>
+                    <span className="text-[var(--color-danger)] font-medium">CRASHED</span>
+                  </div>
+                  <pre className="p-4 text-[12px] font-mono text-[var(--color-danger)] bg-black/40 overflow-auto max-h-[300px] leading-relaxed whitespace-pre-wrap break-all custom-scrollbar-chat">
+                    {devServerError}
+                  </pre>
+                </div>
+
+                {/* Action Buttons */}
+                <div className="flex items-center gap-3">
+                  {onFixError && (
+                    <Button
+                      onClick={() => onFixError(devServerError)}
+                      className="bg-[var(--color-danger)] hover:bg-[var(--color-danger)]/90 text-white gap-2 rounded-xl h-10 px-5 font-medium shadow-sm transition-all duration-200 cursor-pointer"
+                    >
+                      <Zap className="h-4 w-4 fill-current text-white animate-pulse" />
+                      Fix with AI
+                    </Button>
+                  )}
+                  <Button
+                    variant="outline"
+                    onClick={onRestart}
+                    className="border-[var(--color-border-default)] hover:bg-[var(--color-bg-hover)] text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)] gap-2 rounded-xl h-10 px-4 font-medium transition-all cursor-pointer"
+                  >
+                    <RefreshCw className="h-4 w-4" />
+                    Restart Server
+                  </Button>
+                </div>
+              </div>
+            </div>
+          )}
+
           {Url && installationPhase === "ready" ? (
             <div className="w-full h-full bg-white relative">
               {loadingState === "loading" && (
@@ -331,7 +516,7 @@ export function WebContainerPreview({
                 title="Preview"
                 onLoad={handleIframeLoad}
                 onError={handleIframeError}
-                style={{ visibility: loadingState === "loaded" ? "visible" : "hidden" }}
+                style={{ visibility: (loadingState === "loaded" && !devServerError) ? "visible" : "hidden" }}
               />
             </div>
           ) : (
@@ -432,6 +617,27 @@ export function WebContainerPreview({
           )}
         </div>
       </div>
+
+      {/* ── Collapsible Console ── */}
+      {showConsole && (
+        <div className="h-44 bg-[var(--color-bg-inset)] border-t border-[var(--color-border-default)] flex flex-col overflow-hidden animate-in slide-in-from-bottom duration-200 shrink-0">
+          <div className="h-8 bg-[var(--color-bg-elevated)] border-b border-[var(--color-border-subtle)] flex items-center justify-between px-4 text-[11px] font-mono text-[var(--color-text-secondary)]">
+            <span className="flex items-center gap-1.5">
+              <span className="w-1.5 h-1.5 rounded-full bg-[var(--color-success)] animate-pulse" />
+              Dev Server Console Output
+            </span>
+            <button 
+              onClick={() => { setLogs(""); logsRef.current = ""; }}
+              className="text-[var(--color-text-tertiary)] hover:text-[var(--color-text-primary)] transition-colors hover:underline"
+            >
+              Clear
+            </button>
+          </div>
+          <pre className="flex-1 p-3 text-[11px] font-mono text-[var(--color-text-secondary)] overflow-auto whitespace-pre-wrap break-all custom-scrollbar-chat">
+            {logs || "No logs yet. Start the server to see output."}
+          </pre>
+        </div>
+      )}
 
       {/* ── Status Bar ── */}
       <div className="h-7 bg-[var(--color-bg-elevated)] border-t border-[var(--color-border-subtle)] flex items-center justify-between px-4 text-[11px] font-mono text-[var(--color-text-tertiary)]">

@@ -17,10 +17,11 @@ Schema:
 Rules:
 - Only include files that genuinely need to be modified or regenerated.
 - If a component's props or exports change, include its parent (e.g. App.jsx) only if it imports that component and the interface changed.
-- If the request adds a new section, include the new file AND App.jsx.
-- If the request mentions a specific error with a component name, include only that file.
+- If the request adds a new section or component, include the new file AND App.jsx.
+- If the request mentions a specific error with a component name or file path, include only that file.
+- If the request is a visual change affecting all components (e.g. color scheme, font), include all component files.
 - Never include boilerplate files: index.html, package.json, src/main.jsx, src/index.css, vite.config.js, tailwind.config.js, postcss.config.js.
-- Minimum 1 file. Maximum the full component list only if a complete redesign is requested.
+- Minimum 1 file. Maximum the full component list only if a complete redesign or global style change is requested.
 - Return an empty filesToChange array ONLY if no code changes are needed at all.`;
 
 const getErrorMessage = (err: unknown): string => {
@@ -70,9 +71,10 @@ User request: ${userPrompt}`;
 
     if (!success) {
       const FALLBACK_MODELS = [
-        "nvidia/nemotron-3-super-120b-a12b:free",
         "openai/gpt-oss-20b:free",
+        "poolside/laguna-m.1:free",
         "meta-llama/llama-3.3-70b-instruct:free",
+        "nvidia/nemotron-3-super-120b-a12b:free",
       ];
       const openrouterKeys = [
         process.env.OPENROUTER_API_KEY_1,

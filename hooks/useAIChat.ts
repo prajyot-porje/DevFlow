@@ -330,11 +330,11 @@ export function useAIChat({
             const normalized = filename.startsWith("/") ? filename : "/" + filename;
             let retryIndex = 0;
             const MODEL_QUEUE = [
-              "nvidia/nemotron-3-super-120b-a12b:free",
               "openai/gpt-oss-20b:free",
+              "poolside/laguna-m.1:free",
               "meta-llama/llama-3.3-70b-instruct:free",
               "qwen/qwen3-coder:free",
-              "poolside/laguna-m.1:free",
+              "nvidia/nemotron-3-super-120b-a12b:free",
             ];
             const rateLimitedModels = new Set<string>();
 
@@ -373,6 +373,7 @@ export function useAIChat({
                     selectedModel: currentModel,
                     fileIndex: index,
                     changeContext: `${prompt} — ${changeReason}`,
+                    sectionImages: workspace?.info?.sectionImages || {},
                   }),
                   signal,
                 });
@@ -493,7 +494,8 @@ export function useAIChat({
           setRecommendations(plan.recommendations);
         }
 
-        // Initialize status in Convex and persist the plan inside info
+        // Initialize status in Convex and persist the plan + sectionImages inside info
+        const sectionImages = plan.sectionImages || {};
         await updateInfo({
           workspaceID: workspaceId as Id<"workspaces">,
           info: {
@@ -502,6 +504,7 @@ export function useAIChat({
             description: plan.description,
             recommendations: plan.recommendations,
             plan: plan,
+            sectionImages,
           },
         });
 
@@ -530,11 +533,11 @@ export function useAIChat({
 
         const currentFiles = { ...files };
         const BUILDER_MODELS = [
-          "nvidia/nemotron-3-super-120b-a12b:free",
           "openai/gpt-oss-20b:free",
+          "poolside/laguna-m.1:free",
           "meta-llama/llama-3.3-70b-instruct:free",
           "qwen/qwen3-coder:free",
-          "poolside/laguna-m.1:free",
+          "nvidia/nemotron-3-super-120b-a12b:free",
         ];
 
         let winnerModel: string | null = null;
@@ -582,6 +585,7 @@ export function useAIChat({
                   plan,
                   selectedModel: winnerModel !== null ? winnerModel : currentModel,
                   fileIndex: retryIndex,
+                  sectionImages,
                 }),
                 signal,
               });
@@ -678,6 +682,7 @@ export function useAIChat({
                     plan,
                     selectedModel: currentModel,
                     fileIndex: retryIndex,
+                    sectionImages,
                   }),
                   signal,
                 });

@@ -34,7 +34,7 @@ class WebContainerService {
   }
 
   private async bootContainer(): Promise<WebContainer> {
-    return await WebContainer.boot();
+    return await WebContainer.boot({ coep: 'credentialless' });
   }
 
   public getContainerSync(): WebContainer | null {

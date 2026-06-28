@@ -3,7 +3,8 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import { Menu, X, Loader2 } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { SignedIn, SignedOut, SignInButton, SignUpButton, UserButton } from "@clerk/nextjs";
+import { SignedIn, SignedOut } from "@clerk/nextjs";
+import CustomUserButton from "@/components/custom/CustomUserButton";
 import { motion } from "motion/react";
 
 export function LandingNavbar() {
@@ -127,16 +128,18 @@ export function LandingNavbar() {
             {/* Right side actions */}
             <div className="hidden lg:flex items-center gap-4">
               <SignedOut>
-                <SignInButton mode="modal">
-                  <button className="px-5 py-2 rounded-full font-body font-semibold text-sm text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)] transition-colors duration-200 cursor-pointer">
-                    Log In
-                  </button>
-                </SignInButton>
-                <SignUpButton mode="modal">
-                  <button className="px-5 py-2 rounded-full font-body font-semibold text-sm bg-[var(--color-text-primary)] text-[var(--color-bg-page)] hover:opacity-90 transition-opacity duration-200 cursor-pointer">
-                    Sign Up
-                  </button>
-                </SignUpButton>
+                <button
+                  onClick={() => router.push("/sign-in")}
+                  className="px-5 py-2 rounded-full font-body font-semibold text-sm text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)] transition-colors duration-200 cursor-pointer"
+                >
+                  Log In
+                </button>
+                <button
+                  onClick={() => router.push("/sign-up")}
+                  className="px-5 py-2 rounded-full font-body font-semibold text-sm bg-[var(--color-text-primary)] text-[var(--color-bg-page)] hover:opacity-90 transition-opacity duration-200 cursor-pointer"
+                >
+                  Sign Up
+                </button>
               </SignedOut>
               
               <SignedIn>
@@ -152,7 +155,7 @@ export function LandingNavbar() {
                   Dashboard
                 </button>
                 <div className="ml-2 flex items-center">
-                  <UserButton afterSignOutUrl="/" />
+                  <CustomUserButton />
                 </div>
               </SignedIn>
             </div>
@@ -199,16 +202,24 @@ export function LandingNavbar() {
             </a>
             <div className="mt-2 flex flex-col gap-3">
               <SignedOut>
-                <SignInButton mode="modal">
-                  <button className="w-full py-3 rounded-full font-body font-semibold text-sm border border-[var(--color-border-default)] text-[var(--color-text-primary)] cursor-pointer">
-                    Log In
-                  </button>
-                </SignInButton>
-                <SignUpButton mode="modal">
-                  <button className="w-full py-3 rounded-full font-body font-bold text-sm bg-[var(--color-text-primary)] text-[var(--color-bg-page)] cursor-pointer">
-                    Sign Up
-                  </button>
-                </SignUpButton>
+                <button
+                  onClick={() => {
+                    closeMobileMenu();
+                    router.push("/sign-in");
+                  }}
+                  className="w-full py-3 rounded-full font-body font-semibold text-sm border border-[var(--color-border-default)] text-[var(--color-text-primary)] cursor-pointer"
+                >
+                  Log In
+                </button>
+                <button
+                  onClick={() => {
+                    closeMobileMenu();
+                    router.push("/sign-up");
+                  }}
+                  className="w-full py-3 rounded-full font-body font-bold text-sm bg-[var(--color-text-primary)] text-[var(--color-bg-page)] cursor-pointer"
+                >
+                  Sign Up
+                </button>
               </SignedOut>
               <SignedIn>
                 <button

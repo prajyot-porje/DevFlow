@@ -492,6 +492,17 @@ export default function ChatWorkspacePage() {
     loadWorkspace,
   })
 
+  const handleFixError = (errorMessage: string) => {
+    setActiveTab("chat");
+    const fixPrompt = `I encountered a build or runtime error in the application:
+\`\`\`
+${errorMessage}
+\`\`\`
+
+Please analyze and update the code to resolve this error. Ensure all dependencies and imports are correct.`;
+    OnGenerate(fixPrompt);
+  };
+
   const [modelStatuses, setModelStatuses] = useState<Record<string, "online" | "offline">>({
     "poolside/laguna-m.1:free": "online",
     "nvidia/nemotron-3-super-120b-a12b:free": "online",
@@ -977,6 +988,8 @@ export default function ChatWorkspacePage() {
                           webContainer={webContainer}
                           files={files}
                           responseReceived={responseReceived}
+                          onFixError={handleFixError}
+                          generatingCode={generatingCode}
                         />
                         {generatingCode && (
                           <div className="absolute top-16 right-4 z-10 animate-in slide-in-from-top-2 duration-300">
