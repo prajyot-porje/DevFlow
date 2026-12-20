@@ -139,3 +139,12 @@ Pull requests are welcome! For major changes, please open an issue first to disc
 ---
 
 
+
+## Pull request and delivery checks
+
+GitHub Actions runs lint, TypeScript, a production build, and a logged-out route smoke test on pull requests to `main` and pushes to `main`. CI uses synthetic public Clerk and Convex settings. It does not sign in, write workspace data, or call model providers.
+
+Install with Node 22 and pnpm 10.34.5. Against a running production build, run `node scripts/smoke.mjs http://localhost:3100`. Browser checks for sign-in, generation, editing, and export require a separate test environment and account.
+
+Use the Vercel preview attached to each pull request for deployment smoke tests. Verify the preview with the same command using its public URL, or verify through the authenticated browser if preview sharing is restricted. The Git integration builds production from `main` when enabled in the Vercel project. Confirm the required `Verify` check and production deployment in GitHub and Vercel before relying on this as a release gate.
+
