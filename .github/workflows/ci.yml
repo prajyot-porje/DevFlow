@@ -23,6 +23,7 @@ jobs:
       NEXT_TELEMETRY_DISABLED: '1'
       # Synthetic Clerk configuration for rendering logged-out routes.
       NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: pk_live_Y2xlcmsuZXhhbXBsZS5jb20k
+      CLERK_SECRET_KEY: sk_live_devflow_ci_placeholder_only
       NEXT_PUBLIC_CONVEX_URL: https://devflow-ci.example.com
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
